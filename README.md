@@ -1,5 +1,9 @@
 # handoff.nvim
 
+> [!NOTE]
+> In early development
+
+
 Neovim plugin for copying a line or line-range **Reference** to the system clipboard for AI handoff workflows.
 
 ## Example config
