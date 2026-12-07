@@ -1,0 +1,90 @@
+*handoff.txt*  Review code and hand feedback back to an AI agent
+
+REVIEW COMMANDS                                         *handoff-commands*
+
+:HandoffReview [base-or-range]
+    Open Diffview. No argument compares HEAD to the working tree. A base such
+    as origin/main reviews base...HEAD; explicit revision ranges also work.
+
+:[range]HandoffAddReviewNote [text]
+    Add a comment on the current line or selected range. With text, add
+    immediately. Without text, open a floating Markdown editor with a
+    syntax-highlighted source preview and original line numbers.
+
+    Use normal Vim editing. <Esc> leaves Insert mode. :w or ZZ submits;
+    :q or Normal-mode q closes, preserving a draft. No Ctrl-S mapping.
+    Empty submissions stay open. References/code are frozen on opening.
+
+:HandoffEditReviewNote
+    Edit a comment covering the current cursor line. Multiple comments open
+    a picker. Changes to comment text do not change its original anchor.
+
+:HandoffReviewNotes
+    Open the file-grouped comments/drafts sidebar:
+        <CR>    Jump to original file/revision, or resume draft
+        e       Edit comment / resume draft
+        r       Toggle resolved
+        d       Delete with confirmation
+        E       Export agent-ready feedback
+        R       Refresh outdated status
+        q       Close sidebar
+
+:HandoffExportAgentReview
+    Copy unresolved comments, captured code, instructions, baseline metadata,
+    and outdated warnings to the system clipboard as Markdown.
+
+:HandoffExportReviewNotes
+    Copy compact unresolved comments to the clipboard. Continuation lines
+    in multiline comments are indented. Export never clears notes.
+
+:[range]HandoffCopyReference
+    Copy path:line or path:start:end. Historical paths include @commit;
+    index paths include @index-stage-N.
+
+:HandoffInspectReviewNotes
+    Display compact unresolved comments through vim.notify.
+
+:HandoffClearReviewNotes
+    Clear comments AND drafts in the current repository. Does not remove
+    baseline/checkpoint metadata or Git checkpoint refs.
+
+:HandoffCheckpoint
+    Save a snapshot before the agent edits again. Requires a Git HEAD and
+    saved file buffers. Uses a temporary index: real index, HEAD, branches,
+    and working files are unchanged. Includes non-ignored untracked files.
+
+:HandoffReviewIteration
+    Compare the saved checkpoint to the working tree in Diffview. Keeps
+    unresolved comments. Only an explicit checkpoint advances the baseline.
+
+PERSISTENCE                                             *handoff-persistence*
+
+Notes, captured code, and drafts persist under stdpath('state')/handoff/,
+scoped to repository/worktree root (cwd outside Git). Files are unencrypted
+local JSON with owner-only permissions. Disable with:
+>
+    require('handoff').setup({ persistence = false })
+<
+Use data_dir in setup() to override the storage directory. Corrupt state is
+not overwritten. Concurrent instances do not merge changes; a changed disk
+state produces a save error. Restart to load that state.
+
+Locations are not relocated automatically. Changed/missing captured lines
+are marked outdated, as are historical commits outside the current review
+baseline after a review change. Historical jumps use read-only buffers.
+
+Checkpoints write Git objects and update refs/handoff/<worktree-hash>. Review
+.gitignore first: non-ignored secrets can enter Git objects. Submodule working
+contents and ignored files are not captured. Ordinary branch pushes exclude
+checkpoint refs, but mirror pushes include them. Clearing notes does not
+remove checkpoint refs or objects.
+
+REQUIREMENTS                                            *handoff-requirements*
+
+Neovim 0.10+, Git. Diffview.nvim is required only for diff views. Code previews
+use the source filetype, Treesitter if available, and Vim syntax as fallback.
+
+No global mappings are installed automatically. Suggested leader mappings
+and the Lua API are documented in README.md.
+
+vim:tw=78:ts=8:noet:ft=help:norl:

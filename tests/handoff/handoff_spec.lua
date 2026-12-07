@@ -14,7 +14,13 @@ local function ghost_text_on_line(bufnr, line)
     return nil
   end
 
-  local extmarks = vim.api.nvim_buf_get_extmarks(bufnr, namespace, { line - 1, 0 }, { line - 1, -1 }, { details = true })
+  local extmarks = vim.api.nvim_buf_get_extmarks(
+    bufnr,
+    namespace,
+    { line - 1, 0 },
+    { line - 1, -1 },
+    { details = true }
+  )
   if #extmarks == 0 then
     return nil
   end
@@ -277,82 +283,51 @@ describe("handoff", function()
     assert.matches("1 pending", notifications[1])
   end)
 
-  it("prompts for Review Note text when :HandoffAddReviewNote is called without args", function()
+  it("opens a multiline composer and submits with :w at the original reference", function()
     local file_path = write_temp_file("tests/tmp/review_command_prompt.lua", { "one", "two", "three" })
-    local original_input = vim.ui.input
-
     vim.cmd.edit(file_path)
+    local source = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_cursor(0, { 2, 0 })
     vim.cmd.runtime({ "plugin/handoff.lua", bang = true })
-    vim.ui.input = function(_, on_confirm)
-      on_confirm("Prompted note")
-    end
-
     vim.cmd.HandoffAddReviewNote()
-
-    vim.ui.input = original_input
-
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Prompted note", "More detail" })
+    vim.cmd.write()
+    assert.are.equal(source, vim.api.nvim_get_current_win())
     assert.are.same({
-      { reference = "tests/tmp/review_command_prompt.lua:2", note = "Prompted note" },
+      { reference = "tests/tmp/review_command_prompt.lua:2", note = "Prompted note\nMore detail" },
     }, plugin._list_review_notes())
   end)
 
-  it("treats canceled interactive Review Note entry as a no-op with feedback", function()
+  it("closes without submitting and resumes the draft", function()
     local file_path = write_temp_file("tests/tmp/review_command_prompt_cancel.lua", { "one", "two", "three" })
-    local original_input = vim.ui.input
-    local original_notify = vim.notify
-    local notifications = {}
-
     vim.cmd.edit(file_path)
-    vim.api.nvim_win_set_cursor(0, { 2, 0 })
-    vim.cmd.runtime({ "plugin/handoff.lua", bang = true })
-    vim.ui.input = function(_, on_confirm)
-      on_confirm(nil)
-    end
-    vim.notify = function(message)
-      table.insert(notifications, message)
-    end
-
-    vim.cmd.HandoffAddReviewNote()
-
-    vim.ui.input = original_input
-    vim.notify = original_notify
-
+    local source = vim.api.nvim_get_current_win()
+    local buf, win = plugin.prompt_review_note(2, 2)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Unfinished" })
+    vim.api.nvim_win_close(win, true)
+    assert.are.equal(source, vim.api.nvim_get_current_win())
     assert.are.same({}, plugin._list_review_notes())
-    assert.matches("cancel", string.lower(notifications[1]))
+    local resumed, resumed_win = plugin.prompt_review_note(2, 2)
+    assert.are.same({ "Unfinished" }, vim.api.nvim_buf_get_lines(resumed, 0, -1, false))
+    vim.api.nvim_win_close(resumed_win, true)
   end)
 
-  it("treats empty interactive Review Note submit as a no-op without mutating pending notes", function()
+  it("keeps an empty composer open without adding a note", function()
     local file_path = write_temp_file("tests/tmp/review_command_prompt_empty.lua", { "one", "two", "three" })
-    local original_input = vim.ui.input
-    local original_notify = vim.notify
-    local notifications = {}
-
     vim.cmd.edit(file_path)
-    vim.api.nvim_win_set_cursor(0, { 1, 0 })
-    plugin.add_review_note("Existing note")
-    vim.api.nvim_win_set_cursor(0, { 2, 0 })
-    vim.cmd.runtime({ "plugin/handoff.lua", bang = true })
-    vim.ui.input = function(_, on_confirm)
-      on_confirm("")
-    end
-    vim.notify = function(message)
-      table.insert(notifications, message)
-    end
-
-    vim.cmd.HandoffAddReviewNote()
-
-    vim.ui.input = original_input
-    vim.notify = original_notify
-
+    plugin.add_review_note("Existing note", 1, 1)
+    local _, win = plugin.prompt_review_note(2, 2)
+    vim.cmd.write()
+    assert.is_true(vim.api.nvim_win_is_valid(win))
+    vim.api.nvim_win_close(win, true)
     assert.are.same({
       { reference = "tests/tmp/review_command_prompt_empty.lua:1", note = "Existing note" },
     }, plugin._list_review_notes())
-    assert.matches("cancel", string.lower(notifications[1]))
   end)
 
   it("anchors a Review Note captured with reversed line order at the normalized start line", function()
-    local file_path = write_temp_file("tests/tmp/review_normalized_anchor.lua", { "one", "two", "three", "four", "five" })
+    local file_path =
+      write_temp_file("tests/tmp/review_normalized_anchor.lua", { "one", "two", "three", "four", "five" })
 
     vim.cmd.edit(file_path)
 
